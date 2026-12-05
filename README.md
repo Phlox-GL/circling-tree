@@ -4,6 +4,10 @@ Circling Tree(WIP)
 
 > Rendering tree patterns
 
+### Calcit 0.60.1 使用者影响
+
+请配对正式 Calcit 和 `@calcit/procs` 0.60.1，重新安装依赖并构建；源码、界面及交互保持不变。
+
 ### Calcit 0.58.2 使用者影响
 
 请配对正式 Calcit 和 `@calcit/procs` 0.58.2，重新安装依赖并构建。Phlox 更新至 0.13.5、Touch Control 0.0.51、JS-FFI 0.2.31；场景及热更新 HUD 保持。嵌套状态游标仍使用 Phlox 的异构 Map 合同，上游类型改进见 [Phlox #142](https://github.com/Phlox-GL/phlox/issues/142)。既有文字可见性问题见 [Phlox #71](https://github.com/Phlox-GL/phlox/issues/71)。
