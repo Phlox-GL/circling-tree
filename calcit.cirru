@@ -13,32 +13,29 @@
         'comp-bezier-demo $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-bezier-demo (states)
             let
-                cursor $ .unwrap-or (get states :cursor) ([])
-                state $ decode-map-as
-                  .unwrap-or (get states :data)
-                    {}
-                      :points $ [] ([] 40 100) ([] 200 100) ([] 200 400) ([] 40 400)
-                      :n 80
-                  Map Tag Dynamic
+                cursor $ phlox.util/prop-cursor states
+                state $ phlox.util/prop-map-or states :data $ {}
+                  :points $ [] ([] 40 100) ([] 200 100) ([] 200 400) ([] 40 400)
+                  :n 80
+                points $ ->
+                  phlox.util/prop-list-or state :points $ []
+                  map $ fn (p)
+                    .unwrap-or (phlox.util/val->numbers p) ([] 0 0)
               container ({})
                 path-graphics ([] 0 0)
-                  let[] (p1 p2 q1 q2)
-                    decode-map-as
-                      .unwrap $ get state :points
-                      List $ List Number
-                    let
-                        n $ app.util/state-number state :n
-                      gen-trail p1 p2 q1 q2 n
+                  let[] (p1 p2 q1 q2) points $ let
+                      n $ app.util/state-number state :n
+                    gen-trail p1 p2 q1 q2 n
                 create-list :container ({})
-                  ->
-                    decode-map-as
-                      .unwrap $ get state :points
-                      List $ List Number
-                    map-indexed $ fn (idx point)
-                      [] idx $ comp-drag-point (app.util/child-states states idx)
-                        {} (:position point)
-                          :on-change $ fn (value d!)
-                            d! $ :: :states cursor $ assoc-in state ([] :points idx) value
+                  map-indexed points $ fn (idx point)
+                    phlox.core/child-pair idx $ comp-drag-point (app.util/child-states states idx)
+                      {} (:position point)
+                        :on-change $ fn (value d!)
+                          hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                          match (phlox.util/val->numbers value)
+                            (:some pt)
+                              d! cursor $ assoc state :points $ assoc points idx pt
+                            (:none) &unit
                 comp-slider (app.util/child-states states :n)
                   {} (:title |n)
                     :position $ [] 0 -40
@@ -46,10 +43,13 @@
                     :unit 0.3
                     :round? true
                     :on-change $ fn (value d!)
-                      d! $ :: :states cursor $ assoc state :n
-                        js/Math.max 1 $ js/Math.round value
+                      hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                      match (phlox.util/val->number value)
+                        (:some num)
+                          d! cursor $ assoc state :n $ &max 1 (round num)
+                        (:none) &unit
           :examples $ []
-          :schema $ quote $ Fn (Map Dynamic Dynamic) (-> phlox.schema/PhloxElement) (:features :js-ffi)
+          :schema $ quote $ Fn (Map phlox.schema/PhloxChildKey phlox.schema/PhloxPropValue) (-> phlox.schema/PhloxElement) (:features :io :js-ffi :state)
         'gen-trail $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn gen-trail (p1 p2 q1 q2 n)
             let
@@ -98,16 +98,13 @@
                 -> (range 4)
                   mapcat $ fn (y)
                     hint-fn $ Fn Number $ ->
-                      List $ List app.schema/KeyedChild
+                      List $ Tuple phlox.schema/PhloxChildKey phlox.schema/PhloxChild
                     -> (range 4)
                       map $ fn (x)
-                        []
-                          assert-type (str x |+ y) app.schema/KeyedChild
-                          assert-type
-                            container
-                              {} $ :position $ [] (* x 10) (* y 10)
-                              comp-stroke touch-key kind
-                            , app.schema/KeyedChild
+                        phlox.core/child-pair (str x |+ y)
+                          container
+                            {} $ :position $ [] (* x 10) (* y 10)
+                            comp-stroke touch-key kind
           :examples $ []
           :schema $ quote $ Fn Nil Number (-> phlox.schema/PhloxElement) (:features :js-ffi)
         'comp-chars-demo $ %{} 'CodeEntry (:doc |)
@@ -118,48 +115,45 @@
                 -> (range 10)
                   mapcat $ fn (y)
                     hint-fn $ Fn Number $ ->
-                      List $ List app.schema/KeyedChild
+                      List $ Tuple phlox.schema/PhloxChildKey phlox.schema/PhloxChild
                     -> (range 10)
                       map $ fn (x)
-                        []
-                          assert-type (str x |+ y) app.schema/KeyedChild
-                          assert-type
-                            container
-                              {} $ :position $ [] (* x 54) (* y 54)
-                              comp-char touch-key $ decode-map-as (rand-int 6) 'Number
-                            , app.schema/KeyedChild
+                        phlox.core/child-pair (str x |+ y)
+                          container
+                            {} $ :position $ [] (* x 54) (* y 54)
+                            comp-char touch-key $ decode-map-as (rand-int 6) 'Number
               comp-reset $ [] -140 40
           :examples $ []
-          :schema $ quote $ Fn Nil (-> phlox.schema/PhloxElement) (:features :js-ffi)
+          :schema $ quote $ Fn Nil (-> phlox.schema/PhloxElement) (:features :io :js-ffi :state)
         'comp-stroke $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-stroke (touch-key kind)
-            path-graphics ([] 0 0)
-              concat-ops
-                [] $ PathOp :line-style (hslx 0 0 100) 1 1
-                decode-map-as
-                  case kind
+            let
+                empty-ops $ assert-type ([]) (List PathOp)
+              path-graphics ([] 0 0)
+                concat-ops
+                  [] $ PathOp :line-style (hslx 0 0 100) 1 1
+                  match kind
                     0 $ concat-ops (rand-stroke straight-strokes) (rand-stroke straight-strokes)
                     1 $ concat-ops (rand-stroke slash-strokes) (rand-stroke slash-strokes)
                     2 $ rand-stroke $ []
                       concat-ops (rand-stroke straight-strokes) (rand-stroke straight-strokes)
                       concat-ops (rand-stroke slash-strokes) (rand-stroke slash-strokes)
                       rand-stroke dot-strokes
-                      []
-                    3 $ rand-stroke $ [] (rand-stroke curve-strokes) (rand-stroke dot-strokes) ([])
+                      , empty-ops
+                    3 $ rand-stroke $ [] (rand-stroke curve-strokes) (rand-stroke dot-strokes) empty-ops
                     4 $ rand-stroke $ []
                       concat-ops (rand-stroke straight-strokes) (rand-stroke straight-strokes)
                       concat-ops (rand-stroke curve-strokes) (rand-stroke curve-strokes)
                       rand-stroke dot-strokes
-                      []
+                      , empty-ops
                     5 $ rand-stroke $ []
                       concat-ops (rand-stroke slash-strokes) (rand-stroke slash-strokes)
                       rand-stroke curve-strokes
-                      []
-                    rand-stroke $ []
+                      , empty-ops
+                    _ $ rand-stroke $ []
                       concat-ops (rand-stroke straight-strokes) (rand-stroke straight-strokes)
                       rand-stroke curve-strokes
-                      []
-                  List phlox.schema/PathOp
+                      , empty-ops
           :examples $ []
           :schema $ quote $ Fn Nil Number (-> phlox.schema/PhloxElement) (:features :js-ffi)
         'concat-ops $ %{} 'CodeEntry (:doc |)
@@ -204,7 +198,7 @@
               rand-int $ .len strokes
               , 'Number
           :examples $ []
-          :schema $ quote $ Fn (List T) (-> T) (:generics T)
+          :schema $ quote $ Fn (List T) (-> T) (:generics T) (:features :js-ffi)
         'slash-strokes $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def slash-strokes
             []
@@ -234,20 +228,16 @@
           :require
             phlox.core :refer $ defcomp hslx rect circle text container create-list path-graphics
             app.comp.reset :refer $ comp-reset
-            app.util :refer $ rand-point rand-nth
+            app.util :refer $ rand-point rand-nth rand rand-int
             app.style :as style
-            |@calcit/std :refer $ rand rand-int
             phlox.schema :refer $ PathOp
     'app.comp.chord-demo $ %{} 'FileEntry
       :defs $ {}
         'comp-chord-demo $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-chord-demo (states)
             let
-                cursor $ .unwrap-or (get states :cursor) ([])
-                state $ decode-map-as
-                  .unwrap-or (get states :data)
-                    {} $ :size 20
-                  Map Tag Dynamic
+                cursor $ phlox.util/prop-cursor states
+                state $ phlox.util/prop-map-or states :data $ {} (:size 20)
               container ({})
                 phlox.core/path-graphics ([] 200 320)
                   generate-ops $ app.util/state-number state :size
@@ -258,10 +248,14 @@
                     :unit 0.1
                     :round? true
                     :on-change $ fn (n d!)
-                      d! $ :: :states cursor $ assoc state :size
-                        js/Math.min 300 $ js/Math.max (js/Math.round n) 4
+                      hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                      match (phlox.util/val->number n)
+                        (:some num)
+                          d! cursor $ assoc state :size $ &min 300
+                            &max (round num) 4
+                        (:none) &unit
           :examples $ []
-          :schema $ quote $ Fn (Map Dynamic Dynamic) (-> phlox.schema/PhloxElement) (:features :js-ffi)
+          :schema $ quote $ Fn (Map phlox.schema/PhloxChildKey phlox.schema/PhloxPropValue) (-> phlox.schema/PhloxElement) (:features :io :js-ffi :state)
         'generate-ops $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn generate-ops (size)
             let
@@ -307,9 +301,8 @@
           :require
             phlox.core :refer $ defcomp >> hslx g rect circle text container graphics create-list
             app.comp.reset :refer $ comp-reset
-            app.util :refer $ rand-point rand-color
+            app.util :refer $ rand-point rand-color rand rand-int
             phlox.comp.slider :refer $ comp-slider
-            |@calcit/std :refer $ rand rand-int
     'app.comp.circle-demo $ %{} 'FileEntry
       :defs $ {}
         'comp-circle-demo $ %{} 'CodeEntry (:doc |)
@@ -320,9 +313,9 @@
               create-list :container ({})
                 -> (range 60)
                   map $ fn (idx)
-                    [] idx $ path-graphics ([] 300 0) (generate-circle-ops idx)
+                    phlox.core/child-pair idx $ path-graphics ([] 300 0) (generate-circle-ops idx)
           :examples $ []
-          :schema $ quote $ Fn Nil (-> phlox.schema/PhloxElement) (:features :js-ffi)
+          :schema $ quote $ Fn Nil (-> phlox.schema/PhloxElement) (:features :io :js-ffi :state)
         'generate-circle-ops $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn generate-circle-ops (idx)
             loop
@@ -360,7 +353,7 @@
             phlox.core :refer $ defcomp hslx rect circle text container path-graphics create-list
             phlox.schema :refer $ PathOp
             app.comp.reset :refer $ comp-reset
-            |@calcit/std :refer $ rand rand-int
+            app.util :refer $ rand rand-int
     'app.comp.container $ %{} 'FileEntry
       :defs $ {}
         'cap-name $ %{} 'CodeEntry (:doc |)
@@ -384,7 +377,7 @@
                 create-list :container
                   {} $ :position $ [] 40 40
                   -> tabs $ map-indexed $ fn (idx item)
-                    [] idx $ comp-tab
+                    phlox.core/child-pair idx $ comp-tab
                       cap-name $ to-string item
                       , item idx $ = tab (Some item)
                 container
@@ -418,7 +411,7 @@
                   :on $ {} $ :pointertap
                     fn (e d!) (app.util/ffi-request-fullscreen)
           :examples $ []
-          :schema $ quote $ Fn app.schema/Store (-> phlox.schema/PhloxElement) (:features :js-ffi :state)
+          :schema $ quote $ Fn app.schema/Store (-> phlox.schema/PhloxElement) (:features :io :js-ffi :state)
         'comp-tab $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-tab (title tab idx selected?)
             container
@@ -429,7 +422,8 @@
                 :fill $ hslx 200 60 $ if selected? 30 14
                 :on $ {} $ :pointertap
                   fn (e d!)
-                    d! $ :: :tab tab
+                    hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                    d! :tab tab
               text $ {} (:text title)
                 :position $ [] 8 3
                 :style $ {}
@@ -437,7 +431,7 @@
                   :font-size 20
                   :font-family style/font-fancy
           :examples $ []
-          :schema $ quote $ Fn String Tag Number Bool (-> phlox.schema/PhloxElement) (:features :js-ffi)
+          :schema $ quote $ Fn String Tag Number Bool (-> phlox.schema/PhloxElement) (:features :io :js-ffi :state)
         'tabs $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def tabs
             [] :sun :circle :rects :walking :grow :chars :cycloid :chord :oscillo :geocentric :rotate :bezier :tree :snowflake :harmono :satellite
@@ -470,11 +464,7 @@
         'comp-cycloid-demo $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-cycloid-demo (states)
             let
-                cursor $ .unwrap-or (get states :cursor) ([])
-                state $ decode-map-as
-                  .unwrap-or (get states :data)
-                    {} (:r1 312) (:r2 80) (:r3 96) (:r4 20) (:r5 8) (:steps 2000) (:v 0.11) (:round? true)
-                  Map Tag Dynamic
+                state $ phlox.util/prop-map-or states :data $ {} (:r1 312) (:r2 80) (:r3 96) (:r4 20) (:r5 8) (:steps 2000) (:v 0.11) (:round? true)
               container ({}) (comp-numbers-control state states)
                 path-graphics ([] 400 400)
                   let
@@ -507,82 +497,84 @@
                         PathOp :move-to $ .unwrap-or (first trail) ([] 0 0)
                       -> trail rest $ map $ fn (p) (PathOp :line-to p)
           :examples $ []
-          :schema $ quote $ Fn (Map Dynamic Dynamic) (-> phlox.schema/PhloxElement) (:features :js-ffi :state)
+          :schema $ quote $ Fn (Map phlox.schema/PhloxChildKey phlox.schema/PhloxPropValue) (-> phlox.schema/PhloxElement) (:features :io :js-ffi :state)
         'comp-numbers-control $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-numbers-control (state states)
             let
-                cursor $ .unwrap-or (get states :cursor) ([])
+                cursor $ phlox.util/prop-cursor states
                 params $ [] :r1 :r2 :r3 :r4 :r5 :steps :v
-                is-round? $ decode-map-as
-                  .unwrap-or (get state :round?) false
-                  , Bool
+                is-round? $ phlox.util/prop-bool-or state :round? false
                 rand-value $ fn () $ if is-round?
                   -
-                    decode-map-as (rand-int 300) 'Number
+                    decode-map-as (rand-int 300) (quote Number)
                     , 100
                   -
-                    decode-map-as (rand 300) 'Number
+                    decode-map-as (rand 300) (quote Number)
                     , 100
               container
                 {} $ :position $ [] -40 -80
                 create-list :container ({})
                   -> params $ map-indexed $ fn (idx param)
-                    [] idx $ comp-slider (app.util/child-states states idx)
+                    phlox.core/child-pair idx $ comp-slider (app.util/child-states states idx)
                       {}
-                        :value $ .unwrap $ get state param
+                        :value $ app.util/state-number state param
                         :position $ [] (* idx 130) 30
                         :unit $ get-unit param
                         :round? $ if is-round? (get-round? param) false
                         :title $ to-string param
                         :on-change $ fn (v d!)
-                          d! $ :: :states cursor $ assoc state param
-                            round-value (decode-map-as v 'Number) param
+                          hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                          match (phlox.util/val->number v)
+                            (:some num)
+                              d! cursor $ assoc state param $ round-value num param
+                            (:none) &unit
                 comp-switch $ {} (:value is-round?) (:title "|Round value?")
                   :position $ [] 0 100
                   :on-change $ fn (e d!)
-                    d! $ :: :states cursor $ assoc state :round? (not is-round?)
+                    hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                    d! cursor $ assoc state :round? $ not is-round?
                 comp-button $ {} (:text |rand2)
                   :position $ [] 100 80
                   :on-pointertap $ fn (e d!)
-                    d! $ :: :states cursor $ merge state
-                      {}
-                        :r1 $ rand-value
-                        :r2 $ rand-value
-                        :r3 0
-                        :r4 0
-                        :r5 0
+                    hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                    d! cursor $ merge state $ {}
+                      :r1 $ rand-value
+                      :r2 $ rand-value
+                      :r3 0
+                      :r4 0
+                      :r5 0
                 comp-button $ {} (:text |rand3)
                   :position $ [] 240 80
                   :on-pointertap $ fn (e d!)
-                    d! $ :: :states cursor $ merge state
-                      {}
-                        :r1 $ rand-value
-                        :r2 $ rand-value
-                        :r3 $ rand-value
-                        :r4 0
-                        :r5 0
+                    hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                    d! cursor $ merge state $ {}
+                      :r1 $ rand-value
+                      :r2 $ rand-value
+                      :r3 $ rand-value
+                      :r4 0
+                      :r5 0
                 comp-button $ {} (:text |rand4)
                   :position $ [] 380 80
                   :on-pointertap $ fn (e d!)
-                    d! $ :: :states cursor $ merge state
-                      {}
-                        :r1 $ rand-value
-                        :r2 $ rand-value
-                        :r3 $ rand-value
-                        :r4 $ rand-value
-                        :r5 0
+                    hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                    d! cursor $ merge state $ {}
+                      :r1 $ rand-value
+                      :r2 $ rand-value
+                      :r3 $ rand-value
+                      :r4 $ rand-value
+                      :r5 0
                 comp-button $ {} (:text |rand5)
                   :position $ [] 520 80
                   :on-pointertap $ fn (e d!)
-                    d! $ :: :states cursor $ merge state
-                      {}
-                        :r1 $ rand-value
-                        :r2 $ rand-value
-                        :r3 $ rand-value
-                        :r4 $ rand-value
-                        :r5 $ rand-value
+                    hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                    d! cursor $ merge state $ {}
+                      :r1 $ rand-value
+                      :r2 $ rand-value
+                      :r3 $ rand-value
+                      :r4 $ rand-value
+                      :r5 $ rand-value
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) (Map Dynamic Dynamic) (-> phlox.schema/PhloxElement) (:features :js-ffi :state)
+          :schema $ quote $ Fn (Map phlox.schema/PhloxChildKey phlox.schema/PhloxPropValue) (Map phlox.schema/PhloxChildKey phlox.schema/PhloxPropValue) (-> phlox.schema/PhloxElement) (:features :io :js-ffi :state)
         'get-round? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn get-round? (param)
             contains? (#{} :r1 :r2 :r3 :r4 :r5 :steps) param
@@ -621,11 +613,10 @@
             phlox.core :refer $ defcomp >> hslx rect circle text container path-graphics create-list
             phlox.schema :refer $ PathOp
             app.comp.reset :refer $ comp-reset
-            app.util :refer $ rand-point add-path subtract-path multiply-path
+            app.util :refer $ rand-point add-path subtract-path multiply-path rand rand-int
             phlox.comp.button :refer $ comp-button
             phlox.comp.slider :refer $ comp-slider
             phlox.comp.switch :refer $ comp-switch
-            |@calcit/std :refer $ rand rand-int
     'app.comp.geocentric-demo $ %{} 'FileEntry
       :defs $ {}
         'InitialStateValue $ %{} 'CodeEntry (:doc |)
@@ -639,50 +630,43 @@
               create-list :container ({})
                 -> ([] :r2 :v2 :r3 :v3 :steps :step)
                   map-indexed $ fn (idx param)
-                    [] idx $ comp-slider (>> states param)
+                    phlox.core/child-pair idx $ comp-slider (>> states param)
                       {}
                         :title $ to-string param
                         :position $ [] (* idx 140) 0
-                        :value $ .unwrap $ get state param
+                        :value $ app.util/state-number state param
                         :unit $ match param (:step 0.001) (:steps 10) (_ 1)
                         :on-change $ fn (value d!)
-                          d! $ :: :states
-                            .unwrap-or (get states :cursor) ([])
-                            assoc state param $ match param
-                              :r2 $ decode-map-as
-                                js/Math.max 1 $ js/Math.round value
-                                , 'Number
-                              :v2 $ decode-map-as
-                                js/Math.max 1 $ js/Math.round value
-                                , 'Number
-                              :r3 $ decode-map-as
-                                js/Math.max 1 $ js/Math.round value
-                                , 'Number
-                              :v3 $ decode-map-as
-                                js/Math.max 1 $ js/Math.round value
-                                , 'Number
-                              :steps $ decode-map-as (js/Math.round value) 'Number
-                              _ value
+                          hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                          match (phlox.util/val->number value)
+                            (:some num)
+                              d! (phlox.util/prop-cursor states)
+                                assoc state param $ match param
+                                  :r2 $ &max 1 $ round num
+                                  :v2 $ &max 1 $ round num
+                                  :r3 $ &max 1 $ round num
+                                  :v3 $ &max 1 $ round num
+                                  :steps $ round num
+                                  _ num
+                            (:none) &unit
               comp-button $ {} (:text |Random)
                 :position $ [] 580 40
                 :on-pointertap $ fn (e d!)
-                  d! $ :: :states
-                    .unwrap-or (get states :cursor) ([])
+                  hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                  d! (phlox.util/prop-cursor states)
                     {}
-                      :r2 $ decode-map-as (rand-int 200) 'Number
-                      :v2 $ decode-map-as (rand 3) 'Number
-                      :r3 $ decode-map-as (rand-int 200) 'Number
-                      :v3 $ decode-map-as (rand 3) 'Number
+                      :r2 $ decode-map-as (rand-int 200) (quote Number)
+                      :v2 $ decode-map-as (rand 3) (quote Number)
+                      :r3 $ decode-map-as (rand-int 200) (quote Number)
+                      :v3 $ decode-map-as (rand 3) (quote Number)
                       :steps 4000
                       :step 0.1
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) (Map Dynamic Dynamic) (-> phlox.schema/PhloxElement) (:features :js-ffi :state)
+          :schema $ quote $ Fn (Map phlox.schema/PhloxChildKey phlox.schema/PhloxPropValue) (Map phlox.schema/PhloxChildKey phlox.schema/PhloxPropValue) (-> phlox.schema/PhloxElement) (:features :io :js-ffi :state)
         'comp-geocentric-demo $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-geocentric-demo (states)
             let
-                state $ decode-map-as
-                  .unwrap-or (get states :data) initial-state
-                  Map Tag Dynamic
+                state $ phlox.util/prop-map-or states :data initial-state
               container ({})
                 path-graphics ([] 400 360)
                   let
@@ -712,7 +696,7 @@
                       -> trail rest $ map $ fn (point) (phlox.schema/PathOp :line-to point)
                 comp-geocentric-control state states
           :examples $ []
-          :schema $ quote $ Fn (Map Dynamic Dynamic) (-> phlox.schema/PhloxElement) (:features :js-ffi :state)
+          :schema $ quote $ Fn (Map phlox.schema/PhloxChildKey phlox.schema/PhloxPropValue) (-> phlox.schema/PhloxElement) (:features :io :js-ffi :state)
         'get-unit $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn get-unit (param)
             match param (:r2 1) (:r3 0.5) (:v2 0.2) (:v3 0.2) (:steps 100) (:step 0.001) (_ 1)
@@ -727,10 +711,9 @@
         :code $ quote $ ns app.comp.geocentric-demo
           :require
             phlox.core :refer $ defcomp >> hslx rect circle text container path-graphics create-list
-            app.util :refer $ rand-point rand-color add-path
+            app.util :refer $ rand-point rand-color add-path rand rand-int
             phlox.comp.button :refer $ comp-button
             phlox.comp.slider :refer $ comp-slider
-            |@calcit/std :refer $ rand rand-int
     'app.comp.grow-demo $ %{} 'FileEntry
       :defs $ {}
         '*grid $ %{} 'CodeEntry (:doc |)
@@ -763,10 +746,10 @@
                 create-list :container
                   {} $ :position $ [] 700 400
                   -> trails $ map-indexed $ fn (idx trail)
-                    [] idx $ path-graphics ([] 0 0) (get-trail-ops trail)
+                    phlox.core/child-pair idx $ path-graphics ([] 0 0) (get-trail-ops trail)
                 comp-reset $ [] 0 0
           :examples $ []
-          :schema $ quote $ Fn Nil (-> phlox.schema/PhloxElement) (:features :js-ffi :state)
+          :schema $ quote $ Fn Nil (-> phlox.schema/PhloxElement) (:features :io :js-ffi :state)
         'expand-directions $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn expand-directions (base)
             []
@@ -908,40 +891,36 @@
           :schema $ quote $ Fn (List A)
             -> $ List A
             :generics A
+            :features :js-ffi
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.comp.grow-demo
           :require
             phlox.core :refer $ defcomp hslx rect circle text container path-graphics create-list
-            app.util :refer $ add-path multiply-path
             app.comp.reset :refer $ comp-reset
             clojure.core.rrb-vector :refer $ catvec
             |shortid :as shortid
-            app.util :refer $ rand-point
-            |@calcit/std :refer $ rand rand-int
+            app.util :refer $ add-path multiply-path rand-point rand rand-int
     'app.comp.harmono-demo $ %{} 'FileEntry
       :defs $ {}
         'comp-harmono-demo $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-harmono-demo (states)
             let
-                cursor $ decode-map-as
-                  .unwrap-or (get states :cursor) ([])
-                  List app.schema/CursorKey
-                state $ decode-map-as
-                  .unwrap-or (get states :data)
-                    {}
-                      :controls $ -> (range 3)
-                        map $ fn (i)
-                          {}
-                            :amplitude $ rand-point 40
-                            :frequency $ decode-map-as (rand 10) 'Number
-                            :phase 6
-                            :damping $ decode-map-as (rand 2) 'Number
-                      :steps 100
-                      :base 0.01
-                  Map Tag Dynamic
-                controls $ decode-map-as
-                  .unwrap $ get state :controls
-                  List $ Map Tag Dynamic
+                cursor $ phlox.util/prop-cursor states
+                state $ phlox.util/prop-map-or states :data $ {}
+                  :controls $ -> (range 3)
+                    map $ fn (i)
+                      hint-fn $ Fn Number (-> phlox.schema/PhloxPropValue) (:features :js-ffi)
+                      {}
+                        :amplitude $ rand-point 40
+                        :frequency $ decode-map-as (rand 10) (quote Number)
+                        :phase 6
+                        :damping $ decode-map-as (rand 2) (quote Number)
+                  :steps 100
+                  :base 0.01
+                controls $ ->
+                  phlox.util/prop-list-or state :controls $ []
+                  map $ fn (c)
+                    .unwrap-or (phlox.util/val->map c) ({})
                 trail $ gen-trail controls (app.util/state-number state :steps) (app.util/state-number state :base)
               container
                 {} $ :position $ [] 400 300
@@ -956,7 +935,7 @@
                         map $ fn (point) (PathOp :line-to point)
                   render-points cursor states state controls
           :examples $ []
-          :schema $ quote $ Fn (Map Dynamic Dynamic) (-> phlox.schema/PhloxElement) (:features :js-ffi)
+          :schema $ quote $ Fn (Map phlox.schema/PhloxChildKey phlox.schema/PhloxPropValue) (-> phlox.schema/PhloxElement) (:features :io :js-ffi :state)
         'gen-trail $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn gen-trail (controls steps base)
             -> (range steps)
@@ -973,14 +952,12 @@
                                 app.util/state-number control :phase
                               app.util/ffi-pow app.util/ffi-e $ * -1 (app.util/state-number control :damping) t
                             , 0
-                          decode-map-as
-                            .unwrap $ get control :amplitude
-                            List Number
+                          phlox.util/prop-numbers-or control :amplitude $ [] 0 0
                       reduce ([] 0 0) add-path
                   , final-point
           :examples $ []
           :schema $ quote $ Fn
-            List $ Map Tag Dynamic
+            List $ Map phlox.schema/PhloxChildKey phlox.schema/PhloxPropValue
             , Number Number
               -> $ List $ List Number
               :features :js-ffi
@@ -991,26 +968,28 @@
               comp-slider (app.util/child-states states :steps)
                 {}
                   :position $ [] 0 0
-                  :value $ .unwrap $ get state :steps
+                  :value $ app.util/state-number state :steps
                   :unit 10
                   :round? true
                   :min 0
                   :title |steps
                   :on-change $ fn (v d!)
-                    d! $ app.schema/Op :states cursor $ assoc state :steps v
+                    hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                    d! cursor $ assoc state :steps v
               comp-slider (app.util/child-states states :base)
                 {}
                   :position $ [] 140 0
-                  :value $ .unwrap $ get state :base
+                  :value $ app.util/state-number state :base
                   :unit 0.001
                   :round? false
                   :min 0
                   :title |base
                   :on-change $ fn (v d!)
-                    d! $ app.schema/Op :states cursor $ assoc state :base v
+                    hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                    d! cursor $ assoc state :base v
               create-list :container ({})
                 -> controls $ map-indexed $ fn (idx control)
-                  [] idx $ container
+                  phlox.core/child-pair idx $ container
                     {} $ :position $ []
                       - (* idx 140) 600
                       , 0
@@ -1018,64 +997,67 @@
                       app.util/child-states states $ str |frequency: idx
                       {}
                         :position $ [] 140 0
-                        :value $ .unwrap $ get control :frequency
+                        :value $ app.util/state-number control :frequency
                         :unit 0.1
                         :round? true
                         :min 0
                         :title |frequency
                         :on-change $ fn (v d!)
-                          d! $ app.schema/Op :states cursor $ assoc-in state ([] :controls idx :frequency) v
+                          hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                          d! cursor $ assoc state :controls $ assoc controls idx (assoc control :frequency v)
                     comp-slider
                       app.util/child-states states $ str |phase: idx
                       {}
                         :position $ [] 140 50
-                        :value $ .unwrap $ get control :phase
+                        :value $ app.util/state-number control :phase
                         :unit 0.1
                         :round? false
                         :min 0
                         :title |phase
                         :on-change $ fn (v d!)
-                          d! $ app.schema/Op :states cursor $ assoc-in state ([] :controls idx :phase) v
+                          hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                          d! cursor $ assoc state :controls $ assoc controls idx (assoc control :phase v)
                     comp-slider
                       app.util/child-states states $ str |damping: idx
                       {}
                         :position $ [] 140 100
-                        :value $ .unwrap $ get control :damping
+                        :value $ app.util/state-number control :damping
                         :unit 0.01
                         :round? false
                         :min 0
                         :title |damping
                         :on-change $ fn (v d!)
-                          d! $ app.schema/Op :states cursor $ assoc-in state ([] :controls idx :damping) v
+                          hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                          d! cursor $ assoc state :controls $ assoc controls idx (assoc control :damping v)
           :examples $ []
-          :schema $ quote $ Fn (List app.schema/CursorKey) (Map Dynamic Dynamic) (Map Tag Dynamic)
-            List $ Map Tag Dynamic
+          :schema $ quote $ Fn (List phlox.schema/PhloxChildKey) (Map phlox.schema/PhloxChildKey phlox.schema/PhloxPropValue) (Map phlox.schema/PhloxChildKey phlox.schema/PhloxPropValue)
+            List $ Map phlox.schema/PhloxChildKey phlox.schema/PhloxPropValue
             -> phlox.schema/PhloxElement
-            :features :js-ffi
+            :features :io :js-ffi :state
         'render-points $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn render-points (cursor states state controls)
             create-list :container ({})
               -> controls $ map-indexed $ fn (idx control)
-                [] idx $ comp-drag-point
+                phlox.core/child-pair idx $ comp-drag-point
                   app.util/child-states states $ str |amplitude: idx
                   {}
-                    :position $ .unwrap $ get control :amplitude
+                    :position $ phlox.util/prop-numbers-or control :amplitude $ [] 0 0
                     :on-change $ fn (v d!)
-                      d! $ app.schema/Op :states cursor $ assoc-in state ([] :controls idx :amplitude) v
+                      hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                      d! cursor $ assoc state :controls $ assoc controls idx (assoc control :amplitude v)
           :examples $ []
-          :schema $ quote $ Fn (List app.schema/CursorKey) (Map Dynamic Dynamic) (Map Tag Dynamic)
-            List $ Map Tag Dynamic
+          :schema $ quote $ Fn (List phlox.schema/PhloxChildKey) (Map phlox.schema/PhloxChildKey phlox.schema/PhloxPropValue) (Map phlox.schema/PhloxChildKey phlox.schema/PhloxPropValue)
+            List $ Map phlox.schema/PhloxChildKey phlox.schema/PhloxPropValue
             -> phlox.schema/PhloxElement
-            :features :js-ffi
+            :features :io :js-ffi :state
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.comp.harmono-demo
           :require
             phlox.core :refer $ defcomp >> hslx rect circle text container path-graphics create-list
             phlox.schema :refer $ PathOp
-            app.util :refer $ rand-point rand-color add-path multiply-path
+            app.util :refer $ rand-point rand-color add-path multiply-path rand
             phlox.comp.slider :refer $ comp-slider
             phlox.comp.drag-point :refer $ comp-drag-point
-            |@calcit/std :refer $ rand
     'app.comp.oscillo-demo $ %{} 'FileEntry
       :defs $ {}
         'comp-oscillo-control $ %{} 'CodeEntry (:doc |)
@@ -1084,46 +1066,41 @@
               create-list :container ({})
                 -> ([] :m :n :step :unit)
                   map-indexed $ fn (idx param)
-                    [] idx $ comp-slider (>> states param)
+                    phlox.core/child-pair idx $ comp-slider (>> states param)
                       {}
-                        :value $ .unwrap $ get state param
+                        :value $ app.util/state-number state param
                         :title $ to-string param
                         :position $ [] (* 140 idx) 0
                         :round? $ get-round? param
                         :unit $ match param (:unit 0.001) (:step 1) (_ 0.1)
                         :on-change $ fn (value d!)
-                          d! $ :: :states
-                            .unwrap-or (get states :cursor) ([])
-                            assoc state param $ match param
-                              :m $ decode-map-as
-                                js/Math.max 1 $ js/Math.round value
-                                , 'Number
-                              :n $ decode-map-as
-                                js/Math.max 1 $ js/Math.round value
-                                , 'Number
-                              :step $ decode-map-as
-                                js/Math.max 1 $ js/Math.round value
-                                , 'Number
-                              _ $ decode-map-as (js/Math.max 0 value) 'Number
+                          hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                          match (phlox.util/val->number value)
+                            (:some num)
+                              d! (phlox.util/prop-cursor states)
+                                assoc state param $ match param
+                                  :m $ &max 1 $ round num
+                                  :n $ &max 1 $ round num
+                                  :step $ &max 1 $ round num
+                                  _ $ &max 0 num
+                            (:none) &unit
               comp-button $ {} (:text |Random)
                 :position $ [] 580 0
                 :on-pointertap $ fn (e d!)
-                  d! $ :: :states
-                    .unwrap-or (get states :cursor) ([])
+                  hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                  d! (phlox.util/prop-cursor states)
                     {}
-                      :m $ decode-map-as (rand-int 40) 'Number
-                      :n $ decode-map-as (rand-int 40) 'Number
+                      :m $ decode-map-as (rand-int 40) (quote Number)
+                      :n $ decode-map-as (rand-int 40) (quote Number)
                       :step 500
                       :unit 0.01
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) (Map Dynamic Dynamic) (-> phlox.schema/PhloxElement) (:features :js-ffi :state)
+          :schema $ quote $ Fn (Map phlox.schema/PhloxChildKey phlox.schema/PhloxPropValue) (Map phlox.schema/PhloxChildKey phlox.schema/PhloxPropValue) (-> phlox.schema/PhloxElement) (:features :io :js-ffi :state)
         'comp-oscillo-demo $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-oscillo-demo (states)
             let
-                cursor $ .unwrap-or (get states :cursor) ([])
-                state $ decode-map-as
-                  .unwrap-or (get states :data) initial-state
-                  Map Tag Dynamic
+                cursor $ phlox.util/prop-cursor states
+                state $ phlox.util/prop-map-or states :data initial-state
               container ({})
                 path-graphics ([] 400 360)
                   let
@@ -1146,7 +1123,7 @@
                       -> trail rest $ map $ fn (point) (PathOp :line-to point)
                 comp-oscillo-control state states
           :examples $ []
-          :schema $ quote $ Fn (Map Dynamic Dynamic) (-> phlox.schema/PhloxElement) (:features :js-ffi :state)
+          :schema $ quote $ Fn (Map phlox.schema/PhloxChildKey phlox.schema/PhloxPropValue) (-> phlox.schema/PhloxElement) (:features :io :js-ffi :state)
         'get-round? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn get-round? (param) (not= param :unit)
           :examples $ []
@@ -1161,10 +1138,9 @@
           :require
             phlox.core :refer $ defcomp >> hslx rect circle text container path-graphics create-list
             phlox.schema :refer $ PathOp
-            app.util :refer $ rand-point rand-color
+            app.util :refer $ rand-point rand-color rand rand-int
             phlox.comp.button :refer $ comp-button
             phlox.comp.slider :refer $ comp-slider
-            |@calcit/std :refer $ rand rand-int
     'app.comp.rects-demo $ %{} 'FileEntry
       :defs $ {} $ 'comp-rects-demo
         %{} 'CodeEntry (:doc |)
@@ -1175,67 +1151,63 @@
                 -> (range 10)
                   mapcat $ fn (x)
                     hint-fn $ Fn Number $ ->
-                      List $ List app.schema/KeyedChild
+                      List $ Tuple phlox.schema/PhloxChildKey phlox.schema/PhloxChild
                     -> (range 10)
                       map $ fn (y)
-                        []
-                          assert-type (str x |+ y) app.schema/KeyedChild
-                          assert-type
-                            container
-                              {} $ :position $ [] (* x 60) (* y 60)
-                              rect $ {}
-                                :size $ []
-                                  * 15 $ decode-map-as (rand-int 16) 'Number
-                                  * 15 $ decode-map-as (rand-int 16) 'Number
-                                :angle $ * 45 $ decode-map-as (rand-int 4) 'Number
-                                :position $ []
-                                  * 15 $ decode-map-as (rand-int 4) 'Number
-                                  * 15 $ decode-map-as (rand-int 4) 'Number
-                                :line-style $ {}
-                                  :color $ decode-map-as
-                                    rand $ hslx 0 0 100
-                                    , 'Number
-                                  :width $ decode-map-as (rand-int 4) 'Number
-                                  :alpha 1
-                                :alpha 1
-                              rect $ {}
-                                :size $ []
-                                  * 15 $ decode-map-as (rand-int 5) 'Number
-                                  * 15 $ decode-map-as (rand-int 5) 'Number
-                                :position $ []
-                                  * 15 $ decode-map-as (rand-int 6) 'Number
-                                  * 15 $ decode-map-as (rand-int 6) 'Number
-                                :fill $ decode-map-as
+                        phlox.core/child-pair (str x |+ y)
+                          container
+                            {} $ :position $ [] (* x 60) (* y 60)
+                            rect $ {}
+                              :size $ []
+                                * 15 $ decode-map-as (rand-int 16) 'Number
+                                * 15 $ decode-map-as (rand-int 16) 'Number
+                              :angle $ * 45 $ decode-map-as (rand-int 4) 'Number
+                              :position $ []
+                                * 15 $ decode-map-as (rand-int 4) 'Number
+                                * 15 $ decode-map-as (rand-int 4) 'Number
+                              :line-style $ {}
+                                :color $ decode-map-as
                                   rand $ hslx 0 0 100
                                   , 'Number
-                                :angle $ * 45 $ decode-map-as (rand-int 4) 'Number
-                                :alpha 0.9
-                              rect $ {}
-                                :size $ []
-                                  * 15 $ inc $ decode-map-as (rand-int 2) 'Number
-                                  * 15 $ inc $ decode-map-as (rand-int 2) 'Number
-                                :position $ []
-                                  * 15 $ decode-map-as (rand-int 16) 'Number
-                                  * 15 $ decode-map-as (rand-int 16) 'Number
-                                :angle $ * 45 $ decode-map-as (rand-int 4) 'Number
-                                :alpha $ decode-map-as (rand 1) 'Number
-                                :line-style $ {}
-                                  :color $ decode-map-as
-                                    rand $ hslx 0 0 100
-                                    , 'Number
-                                  :width 2
-                                  :alpha 1
-                            , app.schema/KeyedChild
+                                :width $ decode-map-as (rand-int 4) 'Number
+                                :alpha 1
+                              :alpha 1
+                            rect $ {}
+                              :size $ []
+                                * 15 $ decode-map-as (rand-int 5) 'Number
+                                * 15 $ decode-map-as (rand-int 5) 'Number
+                              :position $ []
+                                * 15 $ decode-map-as (rand-int 6) 'Number
+                                * 15 $ decode-map-as (rand-int 6) 'Number
+                              :fill $ decode-map-as
+                                rand $ hslx 0 0 100
+                                , 'Number
+                              :angle $ * 45 $ decode-map-as (rand-int 4) 'Number
+                              :alpha 0.9
+                            rect $ {}
+                              :size $ []
+                                * 15 $ inc $ decode-map-as (rand-int 2) 'Number
+                                * 15 $ inc $ decode-map-as (rand-int 2) 'Number
+                              :position $ []
+                                * 15 $ decode-map-as (rand-int 16) 'Number
+                                * 15 $ decode-map-as (rand-int 16) 'Number
+                              :angle $ * 45 $ decode-map-as (rand-int 4) 'Number
+                              :alpha $ decode-map-as (rand 1) 'Number
+                              :line-style $ {}
+                                :color $ decode-map-as
+                                  rand $ hslx 0 0 100
+                                  , 'Number
+                                :width 2
+                                :alpha 1
               comp-reset $ [] -40 40
           :examples $ []
-          :schema $ quote $ Fn Nil (-> phlox.schema/PhloxElement) (:features :js-ffi)
+          :schema $ quote $ Fn Nil (-> phlox.schema/PhloxElement) (:features :io :js-ffi :state)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.comp.rects-demo
           :require
             phlox.core :refer $ defcomp hslx g rect circle text container graphics create-list
             app.comp.reset :refer $ comp-reset
-            app.util :refer $ rand-point
-            |@calcit/std :refer $ rand rand-int
+            app.util :refer $ rand-point rand rand-int
     'app.comp.reset $ %{} 'FileEntry
       :defs $ {} $ 'comp-reset
         %{} 'CodeEntry (:doc |)
@@ -1248,14 +1220,15 @@
                 :fill $ hslx 0 0 40
                 :on $ {} $ :pointertap
                   fn (e d!)
-                    d! $ :: :touch nil
+                    hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                    d! :touch
               text $ {} (:text |Refresh)
                 :position $ [] 8 6
                 :style $ {} (:font-family style/font-fancy)
                   :fill $ hslx 0 0 100
                   :font-size 20
           :examples $ []
-          :schema $ quote $ Fn (List Number) (-> phlox.schema/PhloxElement) (:features :js-ffi)
+          :schema $ quote $ Fn (List Number) (-> phlox.schema/PhloxElement) (:features :io :js-ffi :state)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.comp.reset
           :require
@@ -1266,34 +1239,32 @@
         'comp-rotate-demo $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-rotate-demo (states)
             let
-                cursor $ .unwrap-or (get states :cursor) ([])
-                state $ decode-map-as
-                  .unwrap-or (get states :data)
-                    {}
-                      :points $ -> (range 12)
-                        map $ fn (idx)
-                          []
-                            + 200 $ decode-map-as (rand 100) 'Number
-                            decode-map-as (rand 100) 'Number
-                      :steps 18
-                      :base 20
-                      :alpha 1
-                  Map Tag Dynamic
-                points $ decode-map-as
-                  .unwrap $ get state :points
-                  List $ List Number
+                cursor $ phlox.util/prop-cursor states
+                state $ phlox.util/prop-map-or states :data $ {}
+                  :points $ -> (range 12)
+                    map $ fn (idx)
+                      []
+                        + 200 $ decode-map-as (rand 100) (quote Number)
+                        decode-map-as (rand 100) (quote Number)
+                  :steps 18
+                  :base 20
+                  :alpha 1
+                points $ ->
+                  phlox.util/prop-list-or state :points $ []
+                  map $ fn (p)
+                    .unwrap-or (phlox.util/val->numbers p) ([] 0 0)
               container
                 {} $ :position $ [] 240 400
                 create-list :container ({})
                   ->
                     range $ app.util/state-number state :steps
                     map $ fn (idx)
-                      [] idx $ path-graphics-with
+                      phlox.core/child-pair idx $ path-graphics-with
                         {} $ :angle $ * idx (app.util/state-number state :base)
                         gen-trail points $ app.util/state-number state :alpha
                 create-list :container ({})
                   -> points $ map-indexed $ fn (idx point)
-                    [] idx $ comp-drag-point (app.util/child-states states idx)
+                    phlox.core/child-pair idx $ comp-drag-point (app.util/child-states states idx)
                       {} (:position point)
                         :fill $ hslx
                           cond
@@ -1303,31 +1274,34 @@
                             true 240
                           , 100 70
                         :on-change $ fn (v d!)
-                          d! $ :: :states cursor $ assoc-in state ([] :points idx) v
+                          hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                          match (phlox.util/val->numbers v)
+                            (:some pt)
+                              d! cursor $ assoc state :points $ assoc points idx pt
+                            (:none) &unit
                 create-list :container ({})
                   -> ([] :steps :base :alpha)
                     map-indexed $ fn (idx param)
-                      [] param $ comp-slider (app.util/child-states states param)
+                      phlox.core/child-pair param $ comp-slider (app.util/child-states states param)
                         {}
                           :title $ to-string param
-                          :value $ .unwrap $ get state param
+                          :value $ app.util/state-number state param
                           :unit $ match param (:steps 0.4) (:alpha 0.004) (:base 0.2) (_ 1)
                           :round? $ get-round? param
                           :on-change $ fn (v d!)
-                            d! $ :: :states cursor $ assoc state param
-                              match param
-                                :steps $ decode-map-as
-                                  js/Math.max 1 $ js/Math.round v
-                                  , 'Number
-                                :alpha $ decode-map-as
-                                  js/Math.max 0 $ js/Math.min 1 v
-                                  , 'Number
-                                _ v
+                            hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                            match (phlox.util/val->number v)
+                              (:some num)
+                                d! cursor $ assoc state param $ match param
+                                  :steps $ &max 1 $ round num
+                                  :alpha $ &max 0 $ &min 1 num
+                                  _ num
+                              (:none) &unit
                           :position $ []
                             + -400 $ * idx 140
                             , -440
           :examples $ []
-          :schema $ quote $ Fn (Map Dynamic Dynamic) (-> phlox.schema/PhloxElement) (:features :js-ffi)
+          :schema $ quote $ Fn (Map phlox.schema/PhloxChildKey phlox.schema/PhloxPropValue) (-> phlox.schema/PhloxElement) (:features :io :js-ffi :state)
         'gen-trail $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn gen-trail (points alpha)
             []
@@ -1365,59 +1339,58 @@
             phlox.core :refer $ defcomp >> hslx rect circle text container path-graphics-with create-list
             phlox.schema :refer $ PathOp
             app.comp.reset :refer $ comp-reset
-            app.util :refer $ rand-point
+            app.util :refer $ rand-point rand rand-int
             phlox.comp.drag-point :refer $ comp-drag-point
             phlox.comp.slider :refer $ comp-slider
-            |@calcit/std :refer $ rand rand-int
     'app.comp.satellite-demo $ %{} 'FileEntry
       :defs $ {}
         'comp-number-controls $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-number-controls (state states)
             let
-                cursor $ .unwrap-or (get states :cursor) ([])
+                cursor $ phlox.util/prop-cursor states
                 selected $ app.util/state-number state :selected
-                segment $ get-in state $ [] :segments selected
+                segments $ ->
+                  phlox.util/prop-list-or state :segments $ []
+                  map $ fn (s)
+                    .unwrap-or (phlox.util/val->numbers s) ([] 0 0)
+                segment $ .unwrap-or (get segments selected) ([] 0 0)
               container ({})
                 comp-slider (>> states :unit)
                   {}
-                    :value $ .unwrap $ get state :unit
+                    :value $ app.util/state-number state :unit
                     :unit 0.1
                     :min 0
                     :title |unit
                     :on-change $ fn (result d!)
-                      d! $ :: :states cursor $ assoc state :unit result
+                      hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                      d! cursor $ assoc state :unit result
                 comp-slider (>> states :selected)
-                  {}
-                    :value $ app.util/state-number state :selected
+                  {} (:value selected)
                     :position $ [] 140 0
                     :unit 0.1
                     :round? true
                     :min 0
-                    :max $ dec $ .len
-                      decode-map-as
-                        .unwrap $ get state :segments
-                        List $ List Number
+                    :max $ dec $ .len segments
                     :title |selected
                     :on-change $ fn (result d!)
-                      d! $ :: :states cursor $ assoc state :selected result
+                      hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                      d! cursor $ assoc state :selected result
                 comp-slider (>> states :from)
                   {}
-                    :value $ .unwrap-or
-                      get-in state $ [] :segments (app.util/state-number state :selected) 0
-                      , 0
+                    :value $ .unwrap-or (first segment) 0
                     :position $ [] 280 0
                     :unit 1
                     :round? true
                     :title "|from angle"
                     :on-change $ fn (result d!)
-                      d! $ :: :states cursor $ assoc-in state
-                        [] :segments (app.util/state-number state :selected) 0
-                        , result
+                      hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                      match (phlox.util/val->number result)
+                        (:some num)
+                          d! cursor $ assoc state :segments $ assoc segments selected (assoc segment 0 num)
+                        (:none) &unit
                 comp-slider (>> states :to)
                   {}
-                    :value $ .unwrap-or
-                      get-in state $ [] :segments (app.util/state-number state :selected) 1
-                      , 0
+                    :value $ .unwrap-or (last segment) 0
                     :position $ [] 420 0
                     :unit 1
                     :round? true
@@ -1425,47 +1398,43 @@
                     :max 360
                     :title |range
                     :on-change $ fn (result d!)
-                      d! $ :: :states cursor $ assoc-in state
-                        [] :segments (app.util/state-number state :selected) 1
-                        , result
+                      hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                      match (phlox.util/val->number result)
+                        (:some num)
+                          d! cursor $ assoc state :segments $ assoc segments selected (assoc segment 1 num)
+                        (:none) &unit
                 comp-button $ {} (:text |Add)
                   :position $ [] 600 0
                   :on $ {} $ :pointertap
                     fn (e d!)
-                      d! $ :: :states cursor $ -> state
-                        update :segments $ fn (xs)
-                          let
-                              segments $ decode-map-as xs $ List (List Number)
-                            conj segments $ []
-                              decode-map-as (rand-int 360) 'Number
-                              decode-map-as (rand-int 360) 'Number
-                        assoc :selected $ .len $ decode-map-as
-                          .unwrap $ get state :segments
-                          List $ List Number
+                      hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                      d! cursor $ -> state
+                        assoc :segments $ conj segments $ []
+                          decode-map-as (rand-int 360) 'Number
+                          decode-map-as (rand-int 360) 'Number
+                        assoc :selected $ .len segments
                 comp-button $ {} (:text |Remove)
                   :position $ [] 660 0
                   :on $ {} $ :pointertap
                     fn (e d!)
-                      d! $ :: :states cursor $ -> state
-                        update :segments $ fn (xs)
-                          let
-                              segments $ decode-map-as xs $ List (List Number)
-                            if
-                              < (.len segments) 2
-                              , segments $ butlast segments
+                      hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                      d! cursor $ -> state
+                        assoc :segments $ if
+                          < (.len segments) 2
+                          , segments $ butlast segments
                         assoc :selected 0
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) (Map Dynamic Dynamic) (-> phlox.schema/PhloxElement) (:features :js-ffi :state)
+          :schema $ quote $ Fn (Map phlox.schema/PhloxChildKey phlox.schema/PhloxPropValue) (Map phlox.schema/PhloxChildKey phlox.schema/PhloxPropValue) (-> phlox.schema/PhloxElement) (:features :io :js-ffi :state)
         'comp-satellite-demo $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-satellite-demo (states)
             let
-                cursor $ .unwrap-or (get states :cursor) ([])
-                state $ decode-map-as
-                  .unwrap-or (get states :data)
-                    {} (:unit 20)
-                      :segments $ [] ([] 0 100) ([] 50 200) ([] 100 180)
-                      :selected 0
-                  Map Tag Dynamic
+                state $ phlox.util/prop-map-or states :data $ {} (:unit 20)
+                  :segments $ [] ([] 0 100) ([] 50 200) ([] 100 180)
+                  :selected 0
+                segments $ ->
+                  phlox.util/prop-list-or state :segments $ []
+                  map $ fn (s)
+                    .unwrap-or (phlox.util/val->numbers s) ([] 0 0)
                 ratio $ * phlox.math/ffi-pi $ / 1 180
                 rad $ fn (x)
                   hint-fn $ Fn Number $ -> Number
@@ -1473,76 +1442,58 @@
               container ({}) (comp-number-controls state states)
                 create-list :container
                   {} $ :position $ [] 400 400
-                  ->
-                    decode-map-as
-                      .unwrap $ get state :segments
-                      List $ List Number
-                    map-indexed $ fn (idx segment)
-                      [] idx $ let
-                          r $ + 10 $ * idx (app.util/state-number state :unit)
-                        phlox.core/path-graphics-with ({})
-                          []
-                            phlox.schema/PathOp :line-style
-                              if
-                                = idx $ app.util/state-number state :selected
-                                hslx 0 0 100
-                                hslx 20 80 70
-                              if
-                                = idx $ app.util/state-number state :selected
-                                , 2 2
-                              , 1
-                            phlox.schema/PathOp :arc
-                              let
-                                  th $ .unwrap-or (first segment) 0
-                                []
-                                  * r $ phlox.core/ffi-cos $ rad th
-                                  * r $ phlox.core/ffi-sin $ rad th
-                              , 4 $ [] 0 360
-                            phlox.schema/PathOp :arc ([] 0 0) r $ let
-                                segment $ decode-map-as
-                                  .unwrap-or
-                                    get-in state $ [] :segments idx
-                                    []
-                                  List Number
-                                a $ .unwrap-or (first segment) 0
-                                b $ .unwrap-or (last segment) 0
-                              [] a $ + a b
-                            phlox.schema/PathOp :arc
-                              let
-                                  a $ .unwrap-or (first segment) 0
-                                  b $ .unwrap-or (last segment) 0
-                                  th $ + a b
-                                []
-                                  * r $ phlox.core/ffi-cos $ rad th
-                                  * r $ phlox.core/ffi-sin $ rad th
-                              , 4 $ [] 0 360
-                            phlox.schema/PathOp :end-fill
+                  -> segments $ map-indexed $ fn (idx segment)
+                    phlox.core/child-pair idx $ let
+                        r $ + 10 $ * idx (app.util/state-number state :unit)
+                        th $ .unwrap-or (first segment) 0
+                        a $ .unwrap-or (first segment) 0
+                        b $ .unwrap-or (last segment) 0
+                      phlox.core/path-graphics-with ({})
+                        []
+                          phlox.schema/PathOp :line-style
+                            if
+                              = idx $ app.util/state-number state :selected
+                              hslx 0 0 100
+                              hslx 20 80 70
+                            if
+                              = idx $ app.util/state-number state :selected
+                              , 2 2
+                            , 1
+                          phlox.schema/PathOp :arc
+                            []
+                              * r $ phlox.core/ffi-cos $ rad th
+                              * r $ phlox.core/ffi-sin $ rad th
+                            , 4 $ [] 0 360
+                          phlox.schema/PathOp :arc ([] 0 0) r $ [] a $ + a b
+                          phlox.schema/PathOp :arc
+                            []
+                              * r $ phlox.core/ffi-cos $ rad (+ a b)
+                              * r $ phlox.core/ffi-sin $ rad (+ a b)
+                            , 4 $ [] 0 360
+                          phlox.schema/PathOp :end-fill
           :examples $ []
-          :schema $ quote $ Fn (Map Dynamic Dynamic) (-> phlox.schema/PhloxElement) (:features :js-ffi :state)
+          :schema $ quote $ Fn (Map phlox.schema/PhloxChildKey phlox.schema/PhloxPropValue) (-> phlox.schema/PhloxElement) (:features :io :js-ffi :state)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.comp.satellite-demo
           :require
             phlox.core :refer $ defcomp >> hslx g rect circle text container graphics create-list
             app.comp.reset :refer $ comp-reset
-            app.util :refer $ rand-point
+            app.util :refer $ rand-point rand rand-int
             phlox.comp.slider :refer $ comp-slider
             phlox.comp.button :refer $ comp-button
-            |@calcit/std :refer $ rand rand-int
     'app.comp.snowflake-demo $ %{} 'FileEntry
       :defs $ {}
         'comp-snowflake-demo $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-snowflake-demo (states)
             let
-                cursor $ .unwrap-or (get states :cursor) ([])
-                state $ decode-map-as
-                  .unwrap-or (get states :data)
-                    {} (:steps 1)
-                      :points $ [] ([] 0 300) ([] 140 300)
-                      :shaking? false
-                  Map Tag Dynamic
-                points $ decode-map-as
-                  .unwrap $ get state :points
-                  List $ List Number
+                cursor $ phlox.util/prop-cursor states
+                state $ phlox.util/prop-map-or states :data $ {} (:steps 1)
+                  :points $ [] ([] 0 300) ([] 140 300)
+                  :shaking? false
+                points $ ->
+                  phlox.util/prop-list-or state :points $ []
+                  map $ fn (p)
+                    .unwrap-or (phlox.util/val->numbers p) ([] 0 0)
               container ({})
                 container
                   {} $ :position $ [] -100 -60
@@ -1550,20 +1501,21 @@
                     :position $ [] -60 0
                     :on $ {} $ :pointertap
                       fn (e d!)
+                        hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
                         let
                             tail $ .unwrap-or (last points) ([] 0 0)
-                          d! $ :: :states cursor $ assoc state :points
-                            conj (butlast points)
-                              add-path tail $ [] -80 -60
-                              , tail
+                          d! cursor $ assoc state :points $ conj (butlast points)
+                            add-path tail $ [] -80 -60
+                            , tail
                   comp-button $ {} (:text |Reduce)
                     :position $ [] 0 0
                     :on $ {} $ :pointertap
                       fn (e d!)
-                        d! $ :: :states cursor $ assoc state :points
-                          if
-                            <= (.len points) 2
-                            , points $ conj
+                        hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                        d! cursor $ assoc state :points $ if
+                          <= (.len points) 2
+                          , points
+                            conj
                               butlast $ butlast points
                               .unwrap-or (last points) ([] 0 0)
                   comp-slider (app.util/child-states states :steps)
@@ -1578,21 +1530,18 @@
                         , 12 6
                       :round? true
                       :on-change $ fn (value d!)
-                        d! $ :: :states cursor $ assoc state :steps value
+                        hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                        d! cursor $ assoc state :steps value
                   comp-switch $ {}
-                    :value $ decode-map-as
-                      .unwrap-or (get state :shaking?) false
-                      , 'Bool
+                    :value $ phlox.util/prop-bool-or state :shaking? false
                     :position $ [] 200 0
                     :title |Shake
                     :on-change $ fn (v d!)
-                      d! $ :: :states cursor $ assoc state :shaking? v
+                      hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                      d! cursor $ assoc state :shaking? v
                 path-graphics ([] 0 0)
                   let
-                      trail $ fold-curve points (app.util/state-number state :steps)
-                        decode-map-as
-                          .unwrap-or (get state :shaking?) false
-                          , 'Bool
+                      trail $ fold-curve points (app.util/state-number state :steps) (phlox.util/prop-bool-or state :shaking? false)
                     concat
                       []
                         PathOp :move-to $ .unwrap-or (first trail) ([] 0 0)
@@ -1601,16 +1550,19 @@
                         map $ fn (point) (PathOp :line-to point)
                 create-list :container ({})
                   -> points $ map-indexed $ fn (idx point)
-                    [] idx $ comp-drag-point (app.util/child-states states idx)
+                    phlox.core/child-pair idx $ comp-drag-point (app.util/child-states states idx)
                       {} (:position point)
                         :title $ str |p idx
                         :alpha 0.5
                         :color $ hslx 300 80 50
                         :on-change $ fn (position d!)
-                          d! $ :: :states cursor $ assoc state :points
-                            assoc points idx $ decode-map-as position $ List Number
+                          hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                          match (phlox.util/val->numbers position)
+                            (:some pt)
+                              d! cursor $ assoc state :points $ assoc points idx pt
+                            (:none) &unit
           :examples $ []
-          :schema $ quote $ Fn (Map Dynamic Dynamic) (-> phlox.schema/PhloxElement) (:features :js-ffi :state)
+          :schema $ quote $ Fn (Map phlox.schema/PhloxChildKey phlox.schema/PhloxPropValue) (-> phlox.schema/PhloxElement) (:features :io :js-ffi :state)
         'fold-curve $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn fold-curve (points steps shaking?)
             let
@@ -1679,13 +1631,13 @@
                 {} $ :position $ [] 200 40
                 -> (range 200)
                   map $ fn (x)
-                    [] x $ path-graphics-with
+                    phlox.core/child-pair x $ path-graphics-with
                       {}
                         :position $ [] 0 0
                         :rotation $ * 0.010 phlox.math/ffi-pi x
                       generate-line-ops
           :examples $ []
-          :schema $ quote $ Fn Nil (-> phlox.schema/PhloxElement) (:features :js-ffi)
+          :schema $ quote $ Fn Nil (-> phlox.schema/PhloxElement) (:features :io :js-ffi :state)
         'generate-line-ops $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn generate-line-ops ()
             let
@@ -1725,28 +1677,17 @@
         'comp-tree-demo $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-tree-demo (states)
             let
-                cursor $ .unwrap-or (get states :cursor) ([])
-                state $ decode-map-as
-                  .unwrap-or (get states :data)
-                    {}
-                      :p1 $ [] 0.7 0.2
-                      :p2 $ [] 0.84 0.15
-                      :p0 $ [] 3 -80
-                  Map Tag Dynamic
-                p0 $ decode-map-as
-                  .unwrap $ get state :p0
-                  List Number
+                cursor $ phlox.util/prop-cursor states
+                state $ phlox.util/prop-map-or states :data $ {}
+                  :p1 $ [] 0.7 0.2
+                  :p2 $ [] 0.84 0.15
+                  :p0 $ [] 3 -80
+                p0 $ phlox.util/prop-numbers-or state :p0 $ [] 3 -80
+                p1 $ phlox.util/prop-numbers-or state :p1 $ [] 0.7 0.2
+                p2 $ phlox.util/prop-numbers-or state :p2 $ [] 0.84 0.15
                 base $ subtract-path ([] 0 0) p0
-                factor-1 $ divide-path
-                  decode-map-as
-                    .unwrap $ get state :p1
-                    List Number
-                  , base
-                factor-2 $ divide-path
-                  decode-map-as
-                    .unwrap $ get state :p2
-                    List Number
-                  , base
+                factor-1 $ divide-path p1 base
+                factor-2 $ divide-path p2 base
               container
                 {} $ :position $ [] 0 200
                 path-graphics ([] 0 0)
@@ -1757,39 +1698,26 @@
                         PathOp :line-to p0
                     concat trail $ generate-branches p0 base 0 factor-1 factor-2
                 comp-drag-point (>> states :p1)
-                  {}
-                    :position $ decode-map-as
-                      .unwrap $ get state :p1
-                      List Number
-                    :radius 10
+                  {} (:position p1) (:radius 10)
                     :fill $ hslx 200 80 60
                     :alpha 0.4
                     :on-change $ fn (position d!)
-                      d! $ :: :states cursor $ assoc state :p1 position
+                      hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                      d! cursor $ assoc state :p1 position
                 comp-drag-point (>> states :p2)
-                  {}
-                    :position $ decode-map-as
-                      .unwrap $ get state :p2
-                      List Number
-                    :title |end
-                    :radius 10
-                    :alpha 0.4
+                  {} (:position p2) (:title |end) (:radius 10) (:alpha 0.4)
                     :fill $ hslx 200 80 60
                     :on-change $ fn (position d!)
-                      d! $ :: :states cursor $ assoc state :p2 position
+                      hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                      d! cursor $ assoc state :p2 position
                 comp-drag-point (>> states :p0)
-                  {}
-                    :position $ decode-map-as
-                      .unwrap $ get state :p0
-                      List Number
-                    :title |from
-                    :radius 10
-                    :alpha 0.5
+                  {} (:position p0) (:title |from) (:radius 10) (:alpha 0.5)
                     :fill $ hslx 100 90 80
                     :on-change $ fn (position d!)
-                      d! $ :: :states cursor $ assoc state :p0 position
+                      hint-fn $ Fn phlox.schema/PhloxPropValue phlox.schema/PhloxDispatch $ -> Unit
+                      d! cursor $ assoc state :p0 position
           :examples $ []
-          :schema $ quote $ Fn (Map Dynamic Dynamic) (-> phlox.schema/PhloxElement) (:features :js-ffi)
+          :schema $ quote $ Fn (Map phlox.schema/PhloxChildKey phlox.schema/PhloxPropValue) (-> phlox.schema/PhloxElement) (:features :io :js-ffi :state)
         'generate-branches $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn generate-branches (from arrow level factor-1 factor-2)
             let
@@ -1822,9 +1750,8 @@
           :require
             phlox.core :refer $ defcomp >> hslx rect circle text container path-graphics create-list
             phlox.schema :refer $ PathOp
-            app.util :refer $ add-path multiply-path subtract-path divide-path rough-size
+            app.util :refer $ add-path multiply-path subtract-path divide-path rough-size rand
             phlox.comp.drag-point :refer $ comp-drag-point
-            |@calcit/std :refer $ rand
     'app.comp.walking-demo $ %{} 'FileEntry
       :defs $ {}
         '*grid $ %{} 'CodeEntry (:doc |)
@@ -1840,10 +1767,10 @@
                 create-list :container
                   {} $ :position $ [] 200 0
                   -> trails $ map-indexed $ fn (idx trail)
-                    [] idx $ path-graphics ([] 0 0) (get-trail-ops trail)
+                    phlox.core/child-pair idx $ path-graphics ([] 0 0) (get-trail-ops trail)
                 comp-reset $ [] 0 0
           :examples $ []
-          :schema $ quote $ Fn Nil (-> phlox.schema/PhloxElement) (:features :js-ffi :state)
+          :schema $ quote $ Fn Nil (-> phlox.schema/PhloxElement) (:features :io :js-ffi :state)
         'expand-directions $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn expand-directions (base)
             []
@@ -1894,6 +1821,7 @@
           :schema $ quote $ Fn
             List $ List Number
             -> $ List phlox.schema/PathOp
+            :features :js-ffi
         'iterate-trails $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn iterate-trails (trails)
             -> trails $ map $ fn (trail)
@@ -1932,7 +1860,7 @@
               rand-int $ .len xs
               , 'Number
           :examples $ []
-          :schema $ quote $ Fn (List A) (-> A) (:generics A)
+          :schema $ quote $ Fn (List A) (-> A) (:generics A) (:features :js-ffi)
         'rand-point $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn rand-point (n)
             []
@@ -1941,14 +1869,14 @@
           :examples $ []
           :schema $ quote $ Fn Number
             -> $ List Number
+            :features :js-ffi
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.comp.walking-demo
           :require
             phlox.core :refer $ defcomp hslx rect circle text container path-graphics create-list
-            app.util :refer $ add-path multiply-path
+            app.util :refer $ add-path multiply-path rand rand-int rand-nth
             app.comp.reset :refer $ comp-reset
             clojure.core.rrb-vector :refer $ catvec
-            |@calcit/std :refer $ rand rand-int rand-nth
     'app.config $ %{} 'FileEntry
       :defs $ {} $ 'site
         %{} 'CodeEntry (:doc |)
@@ -1967,21 +1895,23 @@
           :schema $ quote $ Ref schema/Store
         'dispatch! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn dispatch! (op)
-            let
-                action $ app.schema/normalize-op op
-              match action
-                (:states _ _) &unit
-                _ $ println |dispatch! op
-              let
-                  op-id $ decode-map-as (shortid/generate) 'String
-                  op-time $ app.util/ffi-date-now
-                reset! *store $ updater @*store action op-id op-time
-              , &unit
+            match (app.schema/normalize-op op)
+              (:some action)
+                do
+                  match action
+                    (:states _ _) &unit
+                    _ $ println |dispatch! op
+                  let
+                      op-id $ decode-map-as (shortid/generate) (quote String)
+                      op-time $ app.util/ffi-date-now
+                    reset! *store $ updater @*store action op-id op-time
+                  , &unit
+              (:none) &unit
           :examples $ []
-          :schema $ quote $ Fn Input (-> Unit) (:generics Input) (:features :io :js-ffi :state) (:open :decode)
+          :schema $ quote $ Fn phlox.schema/PhloxOp (-> Unit) (:features :io :js-ffi :state)
         'main! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn main! () (; js/console.log PIXI)
-            -> (new FontFaceObserver "|Josefin Sans") (phlox.core/ffi-load-font)
+            -> (calcit.js/new FontFaceObserver "|Josefin Sans") (phlox.core/ffi-load-font)
               phlox.core/ffi-then $ fn (e) (render-app!)
             add-watch! *store :change $ fn (s p) (render-app!)
             ; println |code $ -> @phlox-core/*app .-renderer .-plugins .-interaction .-interactionFrequency
@@ -1996,8 +1926,12 @@
                 add-watch! *store :change $ fn (store prev) (render-app!)
                 render-app!
                 when mobile? (replace-control-loop! 8 on-control-event) (render-control!)
-                hud! |ok~ |Ok
-              hud! |error build-errors
+                let
+                    hud-ok! $ js-cast hud! $ Fn String String (-> Unit)
+                  hud-ok! |ok~ |Ok
+              let
+                  hud-err! $ js-cast hud! $ Fn String (JsNullish JsObject) (-> Unit)
+                hud-err! |error build-errors
             , &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
@@ -2032,32 +1966,38 @@
           :schema $ quote UnionDef
         'Op $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defenum Op (:tab Tag) (:touch Nil)
-            :states (List app.schema/CursorKey) Dynamic
+            :states (List PhloxChildKey) PhloxPropValue
           :examples $ []
           :schema $ quote EnumDef
         'Store $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstruct Store
             :tab $ Option Tag
             :touch-key Nil
-            :states $ Map app.schema/CursorKey Dynamic
+            :states $ Map PhloxChildKey PhloxPropValue
           :examples $ []
           :schema $ quote StructDef
         'normalize-op $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn normalize-op (op)
-            if (enum? op)
-              match op
-                (:tab tab)
-                  Op :tab $ decode-map-as tab 'Tag
-                (:touch token)
-                  Op :touch $ decode-map-as token 'Nil
-                (:states cursor state)
-                  Op :states
-                    decode-map-as cursor $ List app.schema/CursorKey
-                    , state
-                _ $ raise "|Unknown application operation"
-              raise "|Unknown application operation"
+            match op
+              (:states cursor s-opt)
+                match s-opt
+                  (:some s)
+                    Some $ Op :states cursor s
+                  (:none) None
+              (:op op-tag data-opt)
+                match op-tag
+                  :tab $ match data-opt
+                    (:some v)
+                      match (val->tag v)
+                        (:some tab)
+                          Some $ Op :tab tab
+                        (:none) (raise "|Expected tag for :tab op")
+                    (:none) (raise "|Missing tag for :tab op")
+                  :touch $ Some $ Op :touch nil
+                  _ $ raise "|Unknown application operation"
           :examples $ []
-          :schema $ quote $ Fn Input (-> Op) (:generics Input) (:open :decode)
+          :schema $ quote $ Fn PhloxOp
+            -> $ Option Op
         'store $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def store
             Store :tab None :touch-key nil :states $ {}
@@ -2065,6 +2005,9 @@
           :schema $ quote Store
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.schema
+          :require
+            phlox.schema :refer $ PhloxChildKey PhloxPropValue PhloxOp
+            phlox.util :refer $ val->tag
     'app.style $ %{} 'FileEntry
       :defs $ {} $ 'font-fancy
         %{} 'CodeEntry (:doc |)
@@ -2082,13 +2025,12 @@
                 assoc store :tab $ Some tab
               (:touch token) (assoc store :touch-key token)
               (:states cursor state)
-                assoc store :states $ decode-map-as
-                  assoc-in (:states store) (conj cursor :data) state
-                  Map app.schema/CursorKey Dynamic
+                assoc store :states $ assoc-state-path (:states store) (conj cursor :data) state
           :examples $ []
           :schema $ quote $ Fn app.schema/Store app.schema/Op String Number (-> app.schema/Store)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.updater
+          :require $ phlox.cursor :refer $ assoc-state-path
     'app.util $ %{} 'FileEntry
       :defs $ {}
         'DateHost $ %{} 'CodeEntry (:doc |)
@@ -2107,8 +2049,8 @@
         'child-states $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn child-states (states key) (phlox.core/>> states key)
           :examples $ []
-          :schema $ quote $ Fn (Map Dynamic Dynamic) app.schema/CursorKey
-            -> $ Map Dynamic Dynamic
+          :schema $ quote $ Fn (Map PhloxChildKey PhloxPropValue) PhloxChildKey
+            -> $ Map PhloxChildKey PhloxPropValue
         'divide-path $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn divide-path (p1 p2)
             let[] (x y) p1 $ let[] (a b) p2 $ let
@@ -2198,18 +2140,46 @@
           :examples $ []
           :schema $ quote $ Fn (List Number) (List Number)
             -> $ List Number
+        'rand $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn rand (& xs)
+            let
+                f0 $ js-cast std/rand $ Fn (-> Number)
+                f1 $ js-cast std/rand $ Fn Number (-> Number)
+                f2 $ js-cast std/rand $ Fn Number Number (-> Number)
+              match (first xs)
+                (:none) (f0)
+                (:some n)
+                  match (nth xs 1)
+                    (:none) (f1 n)
+                    (:some m) (f2 n m)
+          :examples $ []
+          :schema $ quote $ Fn (& Number) (-> Number) (:features :js-ffi)
         'rand-color $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn rand-color ()
             decode-map-as (rand-int 0xffffff) 'Number
           :examples $ []
-          :schema $ quote $ Fn (-> Number)
+          :schema $ quote $ Fn (-> Number) (:features :js-ffi)
+        'rand-int $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn rand-int (& xs)
+            let
+                f0 $ js-cast std/rand_int $ Fn (-> Number)
+                f1 $ js-cast std/rand_int $ Fn Number (-> Number)
+                f2 $ js-cast std/rand_int $ Fn Number Number (-> Number)
+              match (first xs)
+                (:none) (f0)
+                (:some n)
+                  match (nth xs 1)
+                    (:none) (f1 n)
+                    (:some m) (f2 n m)
+          :examples $ []
+          :schema $ quote $ Fn (& Number) (-> Number) (:features :js-ffi)
         'rand-nth $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn rand-nth (xs)
             .unwrap $ nth xs $ decode-map-as
               rand-int $ .len xs
               , 'Number
           :examples $ []
-          :schema $ quote $ Fn (List A) (-> A) (:generics A)
+          :schema $ quote $ Fn (List A) (-> A) (:generics A) (:features :js-ffi)
         'rand-point $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn rand-point (n & ms)
             let
@@ -2232,11 +2202,9 @@
           :schema $ quote $ Fn (List Number) (-> Number)
         'state-number $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn state-number (state key)
-            decode-map-as
-              .unwrap $ get state key
-              , 'Number
+            .unwrap $ prop-number state key
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Value) Tag (-> Number) (:generics Value)
+          :schema $ quote $ Fn (Map PhloxChildKey PhloxPropValue) PhloxChildKey (-> Number)
         'subtract-path $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn subtract-path (p1 p2)
             let[] (a b) p1 $ let[] (x y) p2 $ [] (- a x) (- b y)
@@ -2245,6 +2213,7 @@
             -> $ List Number
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.util
-          :require
-            |@calcit/std :refer $ rand rand-int
-            js-ffi.browser :as browser
+          :require (js-ffi.browser :as browser)
+            phlox.schema :refer $ PhloxChildKey PhloxPropValue
+            phlox.util :refer $ prop-number
+            |@calcit/std :as std
