@@ -1905,6 +1905,7 @@
                       op-id $ decode-map-as (shortid/generate) (quote String)
                       op-time $ app.util/ffi-date-now
                     reset! *store $ updater @*store action op-id op-time
+                  render-app!
                   , &unit
               (:none) &unit
           :examples $ []
@@ -1913,7 +1914,6 @@
           :code $ quote $ defn main! () (; js/console.log PIXI)
             -> (calcit.js/new FontFaceObserver "|Josefin Sans") (phlox.core/ffi-load-font)
               phlox.core/ffi-then $ fn (e) (render-app!)
-            add-watch! *store :change $ fn (s p) (render-app!)
             ; println |code $ -> @phlox-core/*app .-renderer .-plugins .-interaction .-interactionFrequency
             when mobile? (render-control!) (start-control-loop! 8 on-control-event)
             println "|App Started"
@@ -1922,9 +1922,7 @@
         'reload! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reload! ()
             if (js-nullish? build-errors)
-              do (clear-phlox-caches!) (remove-watch! *store :change)
-                add-watch! *store :change $ fn (store prev) (render-app!)
-                render-app!
+              do (clear-phlox-caches!) (render-app!)
                 when mobile? (replace-control-loop! 8 on-control-event) (render-control!)
                 let
                     hud-ok! $ js-cast hud! $ Fn String String (-> Unit)
