@@ -12,15 +12,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@calcit/procs@npm:0.63.0":
-  version: 0.63.0
-  resolution: "@calcit/procs@npm:0.63.0"
+"@calcit/procs@npm:0.68.0":
+  version: 0.68.0
+  resolution: "@calcit/procs@npm:0.68.0"
   dependencies:
     "@calcit/finger-vec": "npm:0.1.1"
     "@calcit/ternary-tree": "npm:0.0.26"
     "@cirru/parser.ts": "npm:0.0.10"
     "@cirru/writer.ts": "npm:^0.1.9"
-  checksum: 10c0/eba5b1d99aec164ee73162f17116ef3a000707017b4896bbc8a447ac7de9f66ff6288772bde335319b494dd61b3a52469e8375b49ab7fd82f5b6abde8b3f7e11
+  checksum: 10c0/4cffbc3fa4970d95ed1efdefd68279bba2d51e67398100fd5832733cdecc8bdb179b4e21224fb8bbee4da9a2d8de4064583a8f9cf42e713f11e6aa611dd8eab4
   languageName: node
   linkType: hard
 
@@ -1200,7 +1200,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "phlox@workspace:."
   dependencies:
-    "@calcit/procs": "npm:0.63.0"
+    "@calcit/procs": "npm:0.68.0"
     "@calcit/std": "npm:^0.0.2"
     "@quamolit/phlox-utils": "npm:^0.0.2"
     "@quamolit/touch-control": "npm:^0.0.13"
